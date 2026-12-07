@@ -120,6 +120,197 @@
           delete this.scheduledTimers[habitId];
           console.log('[FitStack Notification] Cancelled timer for habit:', habitId);
         }
+      },
+
+      isPushSupported: function() {
+        return ('Notification' in window) &&
+          ('serviceWorker' in navigator) &&
+          ('PushManager' in window);
+      },
+
+      isIos: function() {
+        const ua = navigator.userAgent || '';
+        const isIosDevice = /iPad|iPhone|iPod/.test(ua);
+        const isIpadOs = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+        return isIosDevice || isIpadOs;
+      },
+
+      isStandalonePwa: function() {
+        try {
+          const standaloneMatch = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+          return Boolean(standaloneMatch || window.navigator.standalone === true);
+        } catch (_) {
+          return false;
+        }
+      },
+
+      getTimezone: function() {
+        try {
+          const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+          return (tz && typeof tz === 'string' && tz.trim().length > 0) ? tz.trim() : 'Asia/Kolkata';
+        } catch (_) {
+          return 'Asia/Kolkata';
+        }
+      },
+
+      urlBase64ToUint8Array: function(base64String) {
+        const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+        const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+        const rawData = window.atob(base64);
+        const outputArray = new Uint8Array(rawData.length);
+        for (let i = 0; i < rawData.length; ++i) {
+          outputArray[i] = rawData.charCodeAt(i);
+        }
+        return outputArray;
+      },
+
+      _findPushRegistration: async function() {
+        if (!('serviceWorker' in navigator)) return null;
+        const regs = await navigator.serviceWorker.getRegistrations();
+        return regs.find(function(r) {
+          const url = (r.active && r.active.scriptURL) ||
+                      (r.installing && r.installing.scriptURL) ||
+                      (r.waiting && r.waiting.scriptURL) || '';
+          return url.indexOf('push-sw.js') !== -1 || r.scope.endsWith('/push-sw/');
+        }) || null;
+      },
+
+      registerPushServiceWorker: async function() {
+        if (!('serviceWorker' in navigator)) return null;
+        const self = this;
+        try {
+          let reg = await this._findPushRegistration();
+          if (!reg) {
+            reg = await navigator.serviceWorker.register('push-sw.js', { scope: '/push-sw/' });
+          }
+          if (reg.active) {
+            return reg;
+          }
+          const sw = reg.installing || reg.waiting;
+          if (sw && sw.state !== 'activated') {
+            await new Promise(function(resolve) {
+              const timeout = setTimeout(resolve, 6000);
+              sw.addEventListener('statechange', function() {
+                if (sw.state === 'activated') {
+                  clearTimeout(timeout);
+                  resolve();
+                }
+              });
+            });
+          }
+          await new Promise(function(r) { setTimeout(r, 150); });
+          const freshReg = await self._findPushRegistration();
+          return freshReg || reg;
+        } catch (e) {
+          console.error('[FitStack Push] SW registration failed:', e);
+          return null;
+        }
+      },
+
+      _formatSubscriptionPayload: function(sub) {
+        if (!sub) return null;
+        const json = sub.toJSON ? sub.toJSON() : {};
+        const keys = json.keys || {};
+        if (!json.endpoint || !keys.p256dh || !keys.auth) return null;
+        return {
+          endpoint: json.endpoint,
+          p256dh: keys.p256dh,
+          auth: keys.auth,
+          user_agent: navigator.userAgent || '',
+          timezone: this.getTimezone()
+        };
+      },
+
+      subscribePush: async function(vapidPublicKey) {
+        if (!this.isPushSupported()) {
+          return JSON.stringify({ status: 'unsupported', permission: 'unsupported' });
+        }
+        try {
+          let perm = Notification.permission;
+          if (perm === 'default') {
+            perm = await Notification.requestPermission();
+          }
+          if (perm !== 'granted') {
+            return JSON.stringify({ status: 'denied', permission: perm });
+          }
+
+          const reg = await this.registerPushServiceWorker();
+          if (!reg || !reg.pushManager) {
+            return JSON.stringify({
+              status: 'error',
+              permission: perm,
+              message: 'Push service worker registration unavailable.'
+            });
+          }
+
+          let sub = await reg.pushManager.getSubscription();
+          if (!sub) {
+            sub = await Promise.race([
+              reg.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: this.urlBase64ToUint8Array(vapidPublicKey)
+              }),
+              new Promise(function(_, reject) {
+                setTimeout(function() {
+                  reject(new Error('Push subscription timed out. Please try again.'));
+                }, 45000);
+              })
+            ]);
+          }
+
+          const payload = this._formatSubscriptionPayload(sub);
+          if (!payload) {
+            return JSON.stringify({
+              status: 'error',
+              permission: perm,
+              message: 'Browser returned an incomplete push subscription.'
+            });
+          }
+
+          return JSON.stringify({
+            status: 'ok',
+            permission: perm,
+            subscription: payload
+          });
+        } catch (e) {
+          console.error('[FitStack Push] subscribePush error:', e);
+          return JSON.stringify({
+            status: 'error',
+            permission: ('Notification' in window) ? Notification.permission : 'unsupported',
+            message: e && e.message ? e.message : String(e)
+          });
+        }
+      },
+
+      getExistingPushSubscription: async function() {
+        if (!this.isPushSupported()) return '';
+        if (Notification.permission !== 'granted') return '';
+        try {
+          const reg = await this._findPushRegistration();
+          if (!reg || !reg.pushManager) return '';
+          const sub = await reg.pushManager.getSubscription();
+          const payload = this._formatSubscriptionPayload(sub);
+          return payload ? JSON.stringify(payload) : '';
+        } catch (e) {
+          console.error('[FitStack Push] getExistingPushSubscription error:', e);
+          return '';
+        }
+      },
+
+      unsubscribePush: async function() {
+        if (!('serviceWorker' in navigator)) return '';
+        try {
+          const reg = await this._findPushRegistration();
+          if (!reg || !reg.pushManager) return '';
+          const sub = await reg.pushManager.getSubscription();
+          if (!sub) return '';
+          const endpoint = sub.endpoint || '';
+          await sub.unsubscribe();
+          return endpoint;
+        } catch (e) {
+          console.error('[FitStack Push] unsubscribePush error:', e);
+          return '';
+        }
       }
     };
   </script>

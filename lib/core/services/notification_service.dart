@@ -4,6 +4,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../config/push_config.dart';
 import '../../features/habits/models/habit_item.dart';
 import 'web_notification_helper.dart' as web_helper;
 
@@ -136,6 +137,14 @@ class NotificationService {
     final int reminderMinute = totalReminderMinutes % 60;
 
     if (kIsWeb) {
+      if (PushConfig.serverPushEnabled &&
+          await web_helper.hasActivePushSubscription()) {
+        debugPrint(
+          '[NotificationService Web] Skipping setTimeout fallback for "${habit.title}" because server push is active.',
+        );
+        return;
+      }
+
       final now = DateTime.now();
       var scheduledDate = DateTime(
         now.year,

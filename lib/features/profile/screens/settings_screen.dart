@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
@@ -5,6 +6,7 @@ import '../../../core/theme/app_typography.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../day_counter/screens/day_counters_screen.dart';
 import '../../diet/providers/diet_preference_provider.dart';
+import '../../habits/providers/push_subscription_provider.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -220,6 +222,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     },
                   ),
                 ),
+
+                // Habit Reminders (Web Push) Section
+                _buildHabitPushCard(context),
 
                 const Text(
                   'Profile Information',
@@ -548,6 +553,224 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildHabitPushCard(BuildContext context) {
+    final pushState = ref.watch(pushSubscriptionProvider);
+    final user = ref.watch(authProvider);
+    final isDemo = (user?.id == 'demo_user_123') ||
+        (kIsWeb && Uri.base.toString().contains('demo=true'));
+
+    final cardColor = AppColors.ofCardSurface(context);
+    final borderColor = AppColors.ofBorderSubdued(context);
+    final textPrimary = AppColors.ofTextPrimary(context);
+    final textMuted = AppColors.ofTextMuted(context);
+
+    final String permLabel;
+    final Color permColor;
+    final String statusMessage;
+
+    if (isDemo) {
+      permLabel = 'DEMO MODE';
+      permColor = textMuted;
+      statusMessage =
+          'Push subscriptions are disabled in Demo Mode. Sign in with an account to enable.';
+    } else if (!kIsWeb || !pushState.isSupported) {
+      permLabel = 'UNSUPPORTED';
+      permColor = textMuted;
+      statusMessage = pushState.isIos && !pushState.isStandalonePwa
+          ? 'On iPhone/iPad (iOS 16.4+), tap Share → Add to Home Screen and open FitStack from your Home Screen to enable push reminders.'
+          : 'Web Push is not supported on this browser or device.';
+    } else if (pushState.permissionState == 'denied') {
+      permLabel = 'DENIED';
+      permColor = AppColors.error;
+      statusMessage =
+          'Notifications are blocked in your browser. Allow notifications for this site in browser settings and retry.';
+    } else if (pushState.permissionState == 'granted') {
+      permLabel = 'GRANTED';
+      permColor = AppColors.primary;
+      statusMessage = pushState.isSubscribed
+          ? 'Subscribed on this device (${pushState.timezone}).'
+          : 'Permission granted. Turn on to register this device for habit reminders.';
+    } else {
+      permLabel = 'DEFAULT';
+      permColor = Colors.orange;
+      statusMessage =
+          'Turn on to receive habit reminders even when FitStack is closed.';
+    }
+
+    final bool canToggle =
+        !isDemo && kIsWeb && pushState.isSupported && !pushState.isLoading;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 24),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: cardColor,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.notifications_active_outlined,
+                  color: AppColors.primary,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            'Habit reminders (push)',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                              color: textPrimary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: permColor.withOpacity(0.12),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            permLabel,
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold,
+                              color: permColor,
+                              letterSpacing: 0.4,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      statusMessage,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: textMuted,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (pushState.isLoading)
+                const SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppColors.primary,
+                  ),
+                )
+              else
+                Switch(
+                  value: pushState.isSubscribed,
+                  activeColor: AppColors.primary,
+                  onChanged: canToggle
+                      ? (enable) async {
+                          final notifier =
+                              ref.read(pushSubscriptionProvider.notifier);
+                          final ok = enable
+                              ? await notifier.enablePushReminders()
+                              : await notifier.disablePushReminders();
+                          if (!context.mounted) return;
+                          final updated = ref.read(pushSubscriptionProvider);
+                          if (!ok && updated.errorMessage != null) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(updated.errorMessage!),
+                                backgroundColor: AppColors.error,
+                              ),
+                            );
+                          } else if (ok) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  enable
+                                      ? 'Push habit reminders enabled for this device.'
+                                      : 'Push habit reminders disabled for this device.',
+                                ),
+                                backgroundColor: AppColors.primary,
+                              ),
+                            );
+                          }
+                        }
+                      : null,
+                ),
+            ],
+          ),
+          if (pushState.isIos) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.ofSurfaceSubdued(context),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.phone_iphone,
+                    size: 16,
+                    color: AppColors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'iOS requirement: Safari tabs cannot receive Web Push. Tap Share → Add to Home Screen (iOS 16.4+) and open FitStack from your Home Screen.',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: textMuted,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (pushState.errorMessage != null && !isDemo) ...[
+            const SizedBox(height: 8),
+            Text(
+              pushState.errorMessage!,
+              style: const TextStyle(
+                fontSize: 11,
+                color: AppColors.error,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

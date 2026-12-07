@@ -48,7 +48,7 @@ class StorageService {
       final publicUrl = client.storage.from(bucketName).getPublicUrl(path);
       debugPrint('[StorageService] Image uploaded successfully. Public URL: $publicUrl');
       return publicUrl;
-    } catch (e, st) {
+    } catch (e) {
       debugPrint('[StorageService] Note: Storage upload failed ($e). Using self-contained base64 image URL.');
       final base64Str = base64Encode(imageBytes);
       return 'data:image/jpeg;base64,$base64Str';

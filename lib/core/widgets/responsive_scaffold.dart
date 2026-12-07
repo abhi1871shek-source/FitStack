@@ -19,6 +19,7 @@ class ResponsiveScaffold extends StatelessWidget {
   final ValueChanged<int> onDestinationSelected;
   final List<NavDestinationData> destinations;
   final Widget body;
+  final Future<void> Function()? onLogout;
 
   const ResponsiveScaffold({
     super.key,
@@ -26,6 +27,7 @@ class ResponsiveScaffold extends StatelessWidget {
     required this.onDestinationSelected,
     required this.destinations,
     required this.body,
+    this.onLogout,
   });
 
   @override
@@ -122,9 +124,13 @@ class ResponsiveScaffold extends StatelessWidget {
                                       backgroundColor: const Color(0xFFEF4444),
                                       foregroundColor: Colors.white,
                                     ),
-                                    onPressed: () {
+                                    onPressed: () async {
                                       Navigator.pop(dialogCtx);
-                                      Supabase.instance.client.auth.signOut();
+                                      if (onLogout != null) {
+                                        await onLogout!();
+                                      } else {
+                                        await Supabase.instance.client.auth.signOut();
+                                      }
                                     },
                                     child: const Text('Log Out'),
                                   ),

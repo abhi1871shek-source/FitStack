@@ -476,6 +476,73 @@ CREATE POLICY "day_counters_user_all" ON public.day_counters
 
 GRANT ALL ON TABLE public.day_counters TO anon, authenticated, service_role;
 
+-- ------------------------------------------------------------------------------
+-- 14. WEB PUSH SUBSCRIPTIONS & REMINDER DISPATCHES
+-- ------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.push_subscriptions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    endpoint TEXT NOT NULL UNIQUE,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    user_agent TEXT,
+    timezone TEXT NOT NULL DEFAULT 'Asia/Kolkata',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON public.push_subscriptions(user_id);
+
+ALTER TABLE public.push_subscriptions ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "push_subscriptions_select_own" ON public.push_subscriptions;
+DROP POLICY IF EXISTS "push_subscriptions_insert_own" ON public.push_subscriptions;
+DROP POLICY IF EXISTS "push_subscriptions_update_own" ON public.push_subscriptions;
+DROP POLICY IF EXISTS "push_subscriptions_delete_own" ON public.push_subscriptions;
+
+CREATE POLICY "push_subscriptions_select_own" ON public.push_subscriptions
+    FOR SELECT TO authenticated
+    USING (auth.uid() = user_id);
+
+CREATE POLICY "push_subscriptions_insert_own" ON public.push_subscriptions
+    FOR INSERT TO authenticated
+    WITH CHECK (auth.uid() = user_id);
+
+CREATE POLICY "push_subscriptions_update_own" ON public.push_subscriptions
+    FOR UPDATE TO authenticated
+    USING (auth.uid() = user_id)
+    WITH CHECK (auth.uid() = user_id);
+
+CREATE POLICY "push_subscriptions_delete_own" ON public.push_subscriptions
+    FOR DELETE TO authenticated
+    USING (auth.uid() = user_id);
+
+REVOKE ALL ON TABLE public.push_subscriptions FROM anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.push_subscriptions TO authenticated;
+GRANT ALL ON TABLE public.push_subscriptions TO service_role;
+
+-- ------------------------------------------------------------------------------
+-- 15. HABIT REMINDER DISPATCHES (Service-Role Only Dedupe Log)
+-- ------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.habit_reminder_dispatches (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    habit_id UUID NOT NULL REFERENCES public.habits(id) ON DELETE CASCADE,
+    reminder_date DATE NOT NULL,
+    sent_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (habit_id, reminder_date)
+);
+
+CREATE INDEX IF NOT EXISTS idx_habit_reminder_dispatches_date ON public.habit_reminder_dispatches(reminder_date);
+
+ALTER TABLE public.habit_reminder_dispatches ENABLE ROW LEVEL SECURITY;
+
+-- Service-role only: no client policies
+REVOKE ALL ON TABLE public.habit_reminder_dispatches FROM anon, authenticated;
+GRANT ALL ON TABLE public.habit_reminder_dispatches TO service_role;
+
+NOTIFY pgrst, 'reload schema';
+
 -- ==============================================================================
 -- End of FitStack Schema
 -- ==============================================================================

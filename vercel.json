@@ -5,6 +5,23 @@
   "framework": null,
   "headers": [
     {
+      "source": "/push-sw.js",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/javascript; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        },
+        {
+          "key": "Service-Worker-Allowed",
+          "value": "/"
+        }
+      ]
+    },
+    {
       "source": "/(favicon.png|manifest.json|icons/.*)",
       "headers": [
         {
@@ -16,7 +33,7 @@
   ],
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/((?!push-sw\\.js).*)",
       "destination": "/index.html"
     }
   ]

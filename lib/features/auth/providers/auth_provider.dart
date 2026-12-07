@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../habits/providers/push_subscription_provider.dart';
 import '../models/user_model.dart';
 
 final passwordRecoveryProvider = StateProvider<bool>((ref) => false);
@@ -239,6 +240,11 @@ class AuthNotifier extends Notifier<UserModel?> {
 
   /// Real Supabase Sign-out
   Future<void> logout() async {
+    try {
+      await ref.read(pushSubscriptionProvider.notifier).cleanupOnLogout();
+    } catch (e) {
+      debugPrint('[AuthNotifier] Error cleaning up push subscription: $e');
+    }
     try {
       await _client.auth.signOut();
     } catch (e) {
