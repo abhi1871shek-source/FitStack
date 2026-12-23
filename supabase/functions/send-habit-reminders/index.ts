@@ -358,9 +358,11 @@ Deno.serve(async (req: Request) => {
 
         const claimedId = claimedRows[0].id as string;
 
+        const offsetMinutes = habit.reminder_minutes_before ?? 10;
+        const unitLabel = offsetMinutes === 1 ? "minute" : "minutes";
         const payload = JSON.stringify({
           title: `Habit Reminder: ${habit.title}`,
-          body: `Scheduled for ${habit.scheduled_time ?? "soon"} (${habit.reminder_minutes_before}m before)`,
+          body: `Starts in ${offsetMinutes} ${unitLabel}`,
           icon: "/icons/Icon-192.png?v=3",
           badge: "/icons/Icon-192.png?v=3",
           tag: `fitstack_habit_${habit.id}`,

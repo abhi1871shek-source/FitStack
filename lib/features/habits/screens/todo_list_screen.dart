@@ -6,6 +6,8 @@ import '../../../core/widgets/animated_streak_counter.dart';
 import '../../../core/widgets/emoji_progress_bar.dart';
 import '../models/habit_item.dart';
 import '../providers/habits_provider.dart';
+import '../widgets/habit_save_feedback.dart';
+import '../widgets/reminder_picker_field.dart';
 
 class TodoListScreen extends ConsumerStatefulWidget {
   const TodoListScreen({super.key});
@@ -814,6 +816,7 @@ class _TodoListScreenState extends ConsumerState<TodoListScreen> {
 
   // Dialog to Add a New Habit
   void _showAddHabitDialog(BuildContext context) {
+    final formKey = GlobalKey<FormState>();
     final titleController = TextEditingController();
     final subtitleController = TextEditingController();
     String timeOfDay = 'Morning';
@@ -821,6 +824,8 @@ class _TodoListScreenState extends ConsumerState<TodoListScreen> {
     TimeOfDay? selectedTime = _defaultTimeForSection('Morning');
     int? reminderMinutes = 10; // Default 10 minutes before
     bool isRecurring = true;
+    bool isSaving = false;
+    String? saveError;
 
     showDialog(
       context: context,
@@ -838,9 +843,11 @@ class _TodoListScreenState extends ConsumerState<TodoListScreen> {
                 ],
               ),
               content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                     TextField(
                       controller: titleController,
                       autofocus: true,
@@ -950,46 +957,9 @@ class _TodoListScreenState extends ConsumerState<TodoListScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    // Reminder Offset Selector
-                    DropdownButtonFormField<int?>(
-                      value: reminderMinutes,
-                      items: const [
-                        DropdownMenuItem<int?>(
-                          value: null,
-                          child: Text('No reminder'),
-                        ),
-                        DropdownMenuItem<int?>(
-                          value: 5,
-                          child: Row(
-                            children: [
-                              Icon(Icons.notifications_active, size: 16, color: AppColors.primary),
-                              SizedBox(width: 6),
-                              Text('5 minutes before'),
-                            ],
-                          ),
-                        ),
-                        DropdownMenuItem<int?>(
-                          value: 10,
-                          child: Row(
-                            children: [
-                              Icon(Icons.notifications_active, size: 16, color: AppColors.primary),
-                              SizedBox(width: 6),
-                              Text('10 minutes before'),
-                            ],
-                          ),
-                        ),
-                      ],
-                      onChanged: (val) async {
-                        setDialogState(() => reminderMinutes = val);
-                        if (val != null) {
-                          await NotificationService.instance.requestPermission(context);
-                        }
-                      },
-                      decoration: const InputDecoration(
-                        labelText: 'Local Reminder Notification',
-                        helperText: 'Fires before scheduled habit time',
-                        helperStyle: TextStyle(fontSize: 10),
-                      ),
+                    ReminderPickerField(
+                      initialMinutes: reminderMinutes,
+                      onChanged: (val) => reminderMinutes = val,
                     ),
                     const SizedBox(height: 12),
                     TextField(
@@ -999,42 +969,62 @@ class _TodoListScreenState extends ConsumerState<TodoListScreen> {
                         hintText: 'e.g. 3,000 steps',
                       ),
                     ),
+                    if (saveError != null) ...[
+                      const SizedBox(height: 12),
+                      HabitDialogErrorBanner(message: saveError!),
+                    ],
                   ],
+                ),
                 ),
               ),
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.pop(ctx),
+                  onPressed: isSaving ? null : () => Navigator.pop(ctx),
                   child: const Text('Cancel', style: TextStyle(color: AppColors.textMuted)),
                 ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
+                HabitDialogSubmitButton(
+                  isSaving: isSaving,
+                  label: 'Add Task',
                   onPressed: () async {
+                    if (!(formKey.currentState?.validate() ?? true)) {
+                      return;
+                    }
                     final title = titleController.text.trim();
-                    if (title.isNotEmpty) {
+                    if (title.isEmpty) {
+                      setDialogState(() => saveError = 'Please enter a habit title.');
+                      return;
+                    }
+                    final formattedTime = selectedTime?.format(context);
+                    final trimmedSubtitle = subtitleController.text.trim();
+                    setDialogState(() {
+                      isSaving = true;
+                      saveError = null;
+                    });
+                    try {
                       if (reminderMinutes != null) {
                         await NotificationService.instance.requestPermission(context);
                       }
-                      final formattedTime = selectedTime?.format(context);
-                      ref.read(habitsProvider.notifier).addHabit(
+                      await ref.read(habitsProvider.notifier).addHabit(
                             title: title,
                             timeOfDay: timeOfDay,
                             category: category,
                             time: formattedTime,
-                            subtitle: subtitleController.text.trim().isEmpty ? null : subtitleController.text.trim(),
+                            subtitle: trimmedSubtitle.isEmpty ? null : trimmedSubtitle,
                             reminderMinutesBefore: reminderMinutes,
                             scheduledHour: selectedTime?.hour,
                             scheduledMinute: selectedTime?.minute,
                             isRecurring: isRecurring,
                           );
                       if (ctx.mounted) Navigator.pop(ctx);
+                    } catch (e) {
+                      if (ctx.mounted) {
+                        setDialogState(() {
+                          isSaving = false;
+                          saveError = formatHabitSaveError(e);
+                        });
+                      }
                     }
                   },
-                  child: const Text('Add Task'),
                 ),
               ],
             );
@@ -1046,6 +1036,7 @@ class _TodoListScreenState extends ConsumerState<TodoListScreen> {
 
   // Dialog to Edit an Existing Habit
   void _showEditHabitDialog(BuildContext context, HabitItem habit) {
+    final formKey = GlobalKey<FormState>();
     final titleController = TextEditingController(text: habit.title);
     final subtitleController = TextEditingController(text: habit.subtitle ?? '');
     String timeOfDay = habit.timeOfDay;
@@ -1055,6 +1046,8 @@ class _TodoListScreenState extends ConsumerState<TodoListScreen> {
         : _defaultTimeForSection(habit.timeOfDay);
     int? reminderMinutes = habit.reminderMinutesBefore;
     bool isRecurring = habit.isRecurring;
+    bool isSaving = false;
+    String? saveError;
 
     showDialog(
       context: context,
@@ -1072,9 +1065,11 @@ class _TodoListScreenState extends ConsumerState<TodoListScreen> {
                 ],
               ),
               content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                     TextField(
                       controller: titleController,
                       decoration: const InputDecoration(labelText: 'Habit Title'),
@@ -1179,89 +1174,72 @@ class _TodoListScreenState extends ConsumerState<TodoListScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    // Reminder Offset Selector
-                    DropdownButtonFormField<int?>(
-                      value: reminderMinutes,
-                      items: const [
-                        DropdownMenuItem<int?>(
-                          value: null,
-                          child: Text('No reminder'),
-                        ),
-                        DropdownMenuItem<int?>(
-                          value: 5,
-                          child: Row(
-                            children: [
-                              Icon(Icons.notifications_active, size: 16, color: AppColors.primary),
-                              SizedBox(width: 6),
-                              Text('5 minutes before'),
-                            ],
-                          ),
-                        ),
-                        DropdownMenuItem<int?>(
-                          value: 10,
-                          child: Row(
-                            children: [
-                              Icon(Icons.notifications_active, size: 16, color: AppColors.primary),
-                              SizedBox(width: 6),
-                              Text('10 minutes before'),
-                            ],
-                          ),
-                        ),
-                      ],
-                      onChanged: (val) async {
-                        setDialogState(() => reminderMinutes = val);
-                        if (val != null) {
-                          await NotificationService.instance.requestPermission(context);
-                        }
-                      },
-                      decoration: const InputDecoration(
-                        labelText: 'Local Reminder Notification',
-                        helperText: 'Fires before scheduled habit time',
-                        helperStyle: TextStyle(fontSize: 10),
-                      ),
+                    ReminderPickerField(
+                      initialMinutes: reminderMinutes,
+                      onChanged: (val) => reminderMinutes = val,
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: subtitleController,
                       decoration: const InputDecoration(labelText: 'Target / Subtitle (optional)'),
                     ),
+                    if (saveError != null) ...[
+                      const SizedBox(height: 12),
+                      HabitDialogErrorBanner(message: saveError!),
+                    ],
                   ],
+                ),
                 ),
               ),
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.pop(ctx),
+                  onPressed: isSaving ? null : () => Navigator.pop(ctx),
                   child: const Text('Cancel', style: TextStyle(color: AppColors.textMuted)),
                 ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
+                HabitDialogSubmitButton(
+                  isSaving: isSaving,
+                  label: 'Save Changes',
                   onPressed: () async {
+                    if (!(formKey.currentState?.validate() ?? true)) {
+                      return;
+                    }
                     final title = titleController.text.trim();
-                    if (title.isNotEmpty) {
+                    if (title.isEmpty) {
+                      setDialogState(() => saveError = 'Please enter a habit title.');
+                      return;
+                    }
+                    final formattedTime = selectedTime?.format(context);
+                    final trimmedSubtitle = subtitleController.text.trim();
+                    setDialogState(() {
+                      isSaving = true;
+                      saveError = null;
+                    });
+                    try {
                       if (reminderMinutes != null) {
                         await NotificationService.instance.requestPermission(context);
                       }
-                      final formattedTime = selectedTime?.format(context);
-                      ref.read(habitsProvider.notifier).editHabit(
+                      await ref.read(habitsProvider.notifier).editHabit(
                             habit.id,
                             title: title,
                             timeOfDay: timeOfDay,
                             category: category,
                             time: formattedTime,
-                            subtitle: subtitleController.text.trim().isEmpty ? null : subtitleController.text.trim(),
+                            subtitle: trimmedSubtitle.isEmpty ? null : trimmedSubtitle,
                             reminderMinutesBefore: reminderMinutes,
                             scheduledHour: selectedTime?.hour,
                             scheduledMinute: selectedTime?.minute,
                             isRecurring: isRecurring,
                           );
                       if (ctx.mounted) Navigator.pop(ctx);
+                    } catch (e) {
+                      if (ctx.mounted) {
+                        setDialogState(() {
+                          isSaving = false;
+                          saveError = formatHabitSaveError(e);
+                        });
+                      }
                     }
                   },
-                  child: const Text('Save Changes'),
                 ),
               ],
             );

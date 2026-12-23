@@ -44,8 +44,9 @@ void scheduleWebReminder(HabitItem habit, int triggerTimestampMs) {
   try {
     final jsObj = _jsNotifications;
     if (jsObj != null) {
-      final bodyText =
-          'Scheduled for ${habit.time ?? 'today'} (${habit.reminderMinutesBefore ?? 10}m before)';
+      final int offset = habit.reminderMinutesBefore ?? 10;
+      final String unitLabel = offset == 1 ? 'minute' : 'minutes';
+      final bodyText = 'Starts in $offset $unitLabel';
       js_util.callMethod(jsObj, 'scheduleReminder', [
         habit.id,
         habit.title,

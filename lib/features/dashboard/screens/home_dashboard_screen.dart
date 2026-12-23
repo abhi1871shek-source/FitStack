@@ -14,6 +14,8 @@ import '../../diet/providers/food_log_provider.dart';
 import '../../diet/screens/quick_add_food_sheet.dart';
 import '../../habits/models/habit_item.dart';
 import '../../habits/providers/habits_provider.dart';
+import '../../habits/widgets/habit_save_feedback.dart';
+import '../../habits/widgets/reminder_picker_field.dart';
 import '../../day_counter/widgets/day_counters_card.dart';
 import '../../day_counter/screens/day_counters_screen.dart';
 import '../../profile/screens/settings_screen.dart';
@@ -50,12 +52,15 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
   }
 
   void _showAddHabitDialog(BuildContext context) {
+    final formKey = GlobalKey<FormState>();
     final titleController = TextEditingController();
     final subtitleController = TextEditingController();
     String timeOfDay = 'Morning';
     String category = 'Routine';
     TimeOfDay? selectedTime = _defaultTimeForSection('Morning');
     int? reminderMinutes = 10;
+    bool isSaving = false;
+    String? saveError;
 
     showDialog(
       context: context,
@@ -80,9 +85,11 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
                 ],
               ),
               content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                     TextField(
                       controller: titleController,
                       autofocus: true,
@@ -179,46 +186,9 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    // Reminder Offset Selector
-                    DropdownButtonFormField<int?>(
-                      value: reminderMinutes,
-                      items: const [
-                        DropdownMenuItem<int?>(
-                          value: null,
-                          child: Text('No reminder'),
-                        ),
-                        DropdownMenuItem<int?>(
-                          value: 5,
-                          child: Row(
-                            children: [
-                              Icon(Icons.notifications_active, size: 16, color: AppColors.primary),
-                              SizedBox(width: 6),
-                              Text('5 minutes before'),
-                            ],
-                          ),
-                        ),
-                        DropdownMenuItem<int?>(
-                          value: 10,
-                          child: Row(
-                            children: [
-                              Icon(Icons.notifications_active, size: 16, color: AppColors.primary),
-                              SizedBox(width: 6),
-                              Text('10 minutes before'),
-                            ],
-                          ),
-                        ),
-                      ],
-                      onChanged: (val) async {
-                        setDialogState(() => reminderMinutes = val);
-                        if (val != null) {
-                          await NotificationService.instance.requestPermission(context);
-                        }
-                      },
-                      decoration: const InputDecoration(
-                        labelText: 'Local Reminder Notification',
-                        helperText: 'Fires before scheduled habit time',
-                        helperStyle: TextStyle(fontSize: 10),
-                      ),
+                    ReminderPickerField(
+                      initialMinutes: reminderMinutes,
+                      onChanged: (val) => reminderMinutes = val,
                     ),
                     const SizedBox(height: 12),
                     TextField(
@@ -228,40 +198,61 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
                         hintText: 'e.g. 3,000 steps or 20 mins',
                       ),
                     ),
+                    if (saveError != null) ...[
+                      const SizedBox(height: 12),
+                      HabitDialogErrorBanner(message: saveError!),
+                    ],
                   ],
+                ),
                 ),
               ),
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(),
+                  onPressed: isSaving ? null : () => Navigator.of(ctx).pop(),
                   child: const Text('Cancel', style: TextStyle(color: AppColors.textMuted)),
                 ),
-                ElevatedButton(
-                  onPressed: () {
+                HabitDialogSubmitButton(
+                  isSaving: isSaving,
+                  label: 'Save Habit',
+                  onPressed: () async {
+                    if (!(formKey.currentState?.validate() ?? true)) {
+                      return;
+                    }
                     final title = titleController.text.trim();
-                    if (title.isNotEmpty) {
-                      final formattedTime = selectedTime?.format(context);
-                      ref.read(habitsProvider.notifier).addHabit(
+                    if (title.isEmpty) {
+                      setDialogState(() => saveError = 'Please enter a habit title.');
+                      return;
+                    }
+                    final formattedTime = selectedTime?.format(context);
+                    final trimmedSubtitle = subtitleController.text.trim();
+                    setDialogState(() {
+                      isSaving = true;
+                      saveError = null;
+                    });
+                    try {
+                      if (reminderMinutes != null) {
+                        await NotificationService.instance.requestPermission(context);
+                      }
+                      await ref.read(habitsProvider.notifier).addHabit(
                             title: title,
                             timeOfDay: timeOfDay,
                             category: category,
                             time: formattedTime,
-                            subtitle: subtitleController.text.trim().isEmpty
-                                ? null
-                                : subtitleController.text.trim(),
+                            subtitle: trimmedSubtitle.isEmpty ? null : trimmedSubtitle,
                             reminderMinutesBefore: reminderMinutes,
                             scheduledHour: selectedTime?.hour,
                             scheduledMinute: selectedTime?.minute,
                           );
+                      if (ctx.mounted) Navigator.of(ctx).pop();
+                    } catch (e) {
+                      if (ctx.mounted) {
+                        setDialogState(() {
+                          isSaving = false;
+                          saveError = formatHabitSaveError(e);
+                        });
+                      }
                     }
-                    Navigator.of(ctx).pop();
                   },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                  child: const Text('Save Habit'),
                 ),
               ],
             );

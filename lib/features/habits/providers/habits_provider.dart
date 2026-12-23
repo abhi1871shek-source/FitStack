@@ -332,6 +332,7 @@ class HabitsNotifier extends Notifier<HabitsState> {
       time: time,
       subtitle: subtitle,
       reminderMinutesBefore: reminderMinutesBefore,
+      clearReminderMinutesBefore: reminderMinutesBefore == null,
       scheduledHour: scheduledHour,
       scheduledMinute: scheduledMinute,
       isRecurring: isRecurring,
@@ -369,7 +370,9 @@ class HabitsNotifier extends Notifier<HabitsState> {
       }
     } catch (e) {
       debugPrint('[HabitsNotifier] Error editing habit: $e');
-      state = state.copyWith(errorMessage: 'Failed to edit habit');
+      final revertedList = List<HabitItem>.from(state.habits);
+      revertedList[habitIndex] = currentItem;
+      state = state.copyWith(habits: revertedList, errorMessage: 'Failed to edit habit');
       rethrow;
     }
   }

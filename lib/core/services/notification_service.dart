@@ -207,10 +207,11 @@ class NotificationService {
         macOS: darwinDetails,
       );
 
+      final String unitLabel = offset == 1 ? 'minute' : 'minutes';
       await _notificationsPlugin.zonedSchedule(
         _notificationId(habit.id),
         'Habit Reminder: ${habit.title}',
-        'Scheduled in $offset minutes (${habit.time ?? ''})',
+        'Starts in $offset $unitLabel',
         scheduledDate,
         notificationDetails,
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,

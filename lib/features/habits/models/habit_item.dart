@@ -7,7 +7,7 @@ class HabitItem {
   final String? subtitle; // e.g. '3,000 steps' or '55 mins'
   final bool isCompleted;
   final int streakDays;
-  final int? reminderMinutesBefore; // 5, 10, or null
+  final int? reminderMinutesBefore; // 1..180, or null
   final int? scheduledHour; // 0..23
   final int? scheduledMinute; // 0..59
   final bool isRecurring;
@@ -39,6 +39,7 @@ class HabitItem {
     bool? isCompleted,
     int? streakDays,
     int? reminderMinutesBefore,
+    bool clearReminderMinutesBefore = false,
     int? scheduledHour,
     int? scheduledMinute,
     bool? isRecurring,
@@ -53,7 +54,9 @@ class HabitItem {
       subtitle: subtitle ?? this.subtitle,
       isCompleted: isCompleted ?? this.isCompleted,
       streakDays: streakDays ?? this.streakDays,
-      reminderMinutesBefore: reminderMinutesBefore ?? this.reminderMinutesBefore,
+      reminderMinutesBefore: clearReminderMinutesBefore
+          ? null
+          : (reminderMinutesBefore ?? this.reminderMinutesBefore),
       scheduledHour: scheduledHour ?? this.scheduledHour,
       scheduledMinute: scheduledMinute ?? this.scheduledMinute,
       isRecurring: isRecurring ?? this.isRecurring,

@@ -48,52 +48,61 @@ class DayCountersCard extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 28,
-                      height: 28,
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(
-                        Icons.timer_outlined,
-                        size: 16,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    const Text(
-                      'DAY COUNTERS',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.primary,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                    if (counters.isNotEmpty) ...[
-                      const SizedBox(width: 6),
+                Flexible(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        width: 28,
+                        height: 28,
                         decoration: BoxDecoration(
-                          color: AppColors.ofSurfaceSubdued(context),
-                          borderRadius: BorderRadius.circular(10),
+                          color: AppColors.primary.withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(8),
                         ),
+                        child: const Icon(
+                          Icons.timer_outlined,
+                          size: 16,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Flexible(
                         child: Text(
-                          '${counters.length}',
+                          'DAY COUNTERS',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 10,
+                            fontSize: 12,
                             fontWeight: FontWeight.bold,
-                            color: textMuted,
+                            color: AppColors.primary,
+                            letterSpacing: 0.5,
                           ),
                         ),
                       ),
+                      if (counters.isNotEmpty) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppColors.ofSurfaceSubdued(context),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '${counters.length}',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: textMuted,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
+                const SizedBox(width: 8),
                 Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
                       counters.isNotEmpty ? 'Manage' : '+ Add',
@@ -195,85 +204,11 @@ class DayCountersCard extends ConsumerWidget {
     Color textMuted,
     bool isDark,
   ) {
-    final isCountUp = counter.mode == DayCounterMode.countup;
-    final accentColor = isCountUp ? AppColors.primary : Colors.orange;
-    final isDone = counter.isCompleted;
-
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.ofSurfaceSubdued(context).withOpacity(0.6),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: accentColor.withOpacity(isDark ? 0.25 : 0.12),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        isCountUp ? 'COUNT UP' : 'COUNT DOWN',
-                        style: TextStyle(
-                          fontSize: 8,
-                          fontWeight: FontWeight.bold,
-                          color: accentColor,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        counter.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                          color: textPrimary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  counter.displaySubtitle,
-                  style: TextStyle(fontSize: 11, color: textMuted),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: isDone ? Colors.green.withOpacity(0.15) : accentColor.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: isDone ? Colors.green.withOpacity(0.4) : accentColor.withOpacity(0.4),
-              ),
-            ),
-            child: Text(
-              counter.displayValue,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                color: isDone ? Colors.green : accentColor,
-              ),
-            ),
-          ),
-        ],
-      ),
+    return _buildCounterTile(
+      context: context,
+      counter: counter,
+      textPrimary: textPrimary,
+      isFullWidth: true,
     );
   }
 
@@ -287,69 +222,76 @@ class DayCountersCard extends ConsumerWidget {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
-        children: counters.map((counter) {
-          final isCountUp = counter.mode == DayCounterMode.countup;
-          final accentColor = isCountUp ? AppColors.primary : Colors.orange;
-          final isDone = counter.isCompleted;
-
-          return Container(
-            margin: const EdgeInsets.only(right: 10),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            constraints: const BoxConstraints(minWidth: 140, maxWidth: 200),
-            decoration: BoxDecoration(
-              color: AppColors.ofSurfaceSubdued(context).withOpacity(0.6),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: AppColors.ofBorderSubdued(context),
+        children: counters
+            .map(
+              (counter) => Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: _buildCounterTile(
+                  context: context,
+                  counter: counter,
+                  textPrimary: textPrimary,
+                  isFullWidth: false,
+                ),
               ),
+            )
+            .toList(),
+      ),
+    );
+  }
+
+  Widget _buildCounterTile({
+    required BuildContext context,
+    required DayCounter counter,
+    required Color textPrimary,
+    required bool isFullWidth,
+  }) {
+    final isCountUp = counter.mode == DayCounterMode.countup;
+    final accentColor = isCountUp ? AppColors.primary : Colors.orange;
+    final isDone = counter.isCompleted;
+    final valueColor = isDone ? Colors.green : accentColor;
+
+    return Container(
+      width: isFullWidth ? double.infinity : null,
+      constraints: isFullWidth ? null : const BoxConstraints(minWidth: 132, maxWidth: 172),
+      padding: EdgeInsets.symmetric(
+        horizontal: isFullWidth ? 16 : 14,
+        vertical: isFullWidth ? 16 : 12,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.ofSurfaceSubdued(context).withOpacity(0.6),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: AppColors.ofBorderSubdued(context),
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Text(
+            counter.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: isFullWidth ? 13 : 12,
+              fontWeight: FontWeight.w600,
+              color: textPrimary,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      isCountUp ? Icons.trending_up : Icons.hourglass_bottom,
-                      size: 12,
-                      color: accentColor,
-                    ),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        counter.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: textPrimary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  counter.displayValue,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: isDone ? Colors.green : accentColor,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  counter.displaySubtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 10, color: textMuted),
-                ),
-              ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            counter.displayValue,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: isFullWidth ? 24 : 20,
+              fontWeight: FontWeight.w800,
+              color: valueColor,
             ),
-          );
-        }).toList(),
+          ),
+        ],
       ),
     );
   }
