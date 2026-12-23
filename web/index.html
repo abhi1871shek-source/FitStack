@@ -109,7 +109,7 @@
 
         const self = this;
         this.scheduledTimers[habitId] = setTimeout(function() {
-          self.showNotification('Habit Reminder: ' + title, body, habitId);
+          self.showNotification(title, body, habitId);
           delete self.scheduledTimers[habitId];
         }, delay);
       },

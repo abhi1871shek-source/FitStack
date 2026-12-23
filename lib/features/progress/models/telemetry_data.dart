@@ -1,3 +1,5 @@
+import '../../habits/models/habit_item.dart';
+
 class TelemetryData {
   final String? id;
   final String? userId;
@@ -30,7 +32,7 @@ class TelemetryData {
       id: map['id']?.toString(),
       userId: map['user_id']?.toString(),
       logDate: map['log_date']?.toString() ??
-          DateTime.now().toIso8601String().split('T').first,
+          formatLocalDateIso(DateTime.now()),
       stepCount: (map['step_count'] as num?)?.toInt() ?? 0,
       habitsCompleted: (map['habits_completed'] as num?)?.toInt() ?? 0,
       habitsTotal: (map['habits_total'] as num?)?.toInt() ?? 0,

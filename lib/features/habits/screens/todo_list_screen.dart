@@ -6,6 +6,7 @@ import '../../../core/widgets/animated_streak_counter.dart';
 import '../../../core/widgets/emoji_progress_bar.dart';
 import '../models/habit_item.dart';
 import '../providers/habits_provider.dart';
+import '../widgets/habit_date_picker_row.dart';
 import '../widgets/habit_save_feedback.dart';
 import '../widgets/reminder_picker_field.dart';
 
@@ -822,6 +823,12 @@ class _TodoListScreenState extends ConsumerState<TodoListScreen> {
     String timeOfDay = 'Morning';
     String category = 'Routine';
     TimeOfDay? selectedTime = _defaultTimeForSection('Morning');
+    final initialSelected = ref.read(habitsProvider).selectedDate;
+    DateTime selectedDueDate = DateTime(
+      initialSelected.year,
+      initialSelected.month,
+      initialSelected.day,
+    );
     int? reminderMinutes = 10; // Default 10 minutes before
     bool isRecurring = true;
     bool isSaving = false;
@@ -957,6 +964,13 @@ class _TodoListScreenState extends ConsumerState<TodoListScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
+                    HabitDatePickerRow(
+                      selectedDate: selectedDueDate,
+                      isRecurring: isRecurring,
+                      onDateSelected: (d) =>
+                          setDialogState(() => selectedDueDate = d),
+                    ),
+                    const SizedBox(height: 12),
                     ReminderPickerField(
                       initialMinutes: reminderMinutes,
                       onChanged: (val) => reminderMinutes = val,
@@ -1014,6 +1028,7 @@ class _TodoListScreenState extends ConsumerState<TodoListScreen> {
                             scheduledHour: selectedTime?.hour,
                             scheduledMinute: selectedTime?.minute,
                             isRecurring: isRecurring,
+                            dueDate: selectedDueDate,
                           );
                       if (ctx.mounted) Navigator.pop(ctx);
                     } catch (e) {
@@ -1046,6 +1061,12 @@ class _TodoListScreenState extends ConsumerState<TodoListScreen> {
         : _defaultTimeForSection(habit.timeOfDay);
     int? reminderMinutes = habit.reminderMinutesBefore;
     bool isRecurring = habit.isRecurring;
+    final initialDate = habit.effectiveDate ?? DateTime.now();
+    DateTime selectedDueDate = DateTime(
+      initialDate.year,
+      initialDate.month,
+      initialDate.day,
+    );
     bool isSaving = false;
     String? saveError;
 
@@ -1174,6 +1195,13 @@ class _TodoListScreenState extends ConsumerState<TodoListScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
+                    HabitDatePickerRow(
+                      selectedDate: selectedDueDate,
+                      isRecurring: isRecurring,
+                      onDateSelected: (d) =>
+                          setDialogState(() => selectedDueDate = d),
+                    ),
+                    const SizedBox(height: 12),
                     ReminderPickerField(
                       initialMinutes: reminderMinutes,
                       onChanged: (val) => reminderMinutes = val,
@@ -1229,6 +1257,7 @@ class _TodoListScreenState extends ConsumerState<TodoListScreen> {
                             scheduledHour: selectedTime?.hour,
                             scheduledMinute: selectedTime?.minute,
                             isRecurring: isRecurring,
+                            dueDate: selectedDueDate,
                           );
                       if (ctx.mounted) Navigator.pop(ctx);
                     } catch (e) {

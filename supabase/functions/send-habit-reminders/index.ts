@@ -25,6 +25,7 @@ interface HabitRow {
   scheduled_minute: number | null;
   reminder_minutes_before: number | null;
   is_recurring: boolean | null;
+  due_date: string | null;
   created_at: string;
 }
 
@@ -223,7 +224,7 @@ Deno.serve(async (req: Request) => {
       const { data: habitsData, error: habitsError } = await supabase
         .from("habits")
         .select(
-          "id, user_id, title, scheduled_time, scheduled_hour, scheduled_minute, reminder_minutes_before, is_recurring, created_at",
+          "id, user_id, title, scheduled_time, scheduled_hour, scheduled_minute, reminder_minutes_before, is_recurring, due_date, created_at",
         )
         .eq("user_id", userId)
         .not("scheduled_hour", "is", null)
@@ -279,17 +280,17 @@ Deno.serve(async (req: Request) => {
         const habitOccurrenceDate =
           rawReminderMin < 0 ? addDaysIso(reminderDate, 1) : reminderDate;
 
-        const createdLocalDate = getLocalDateStr(habit.created_at, timezone);
+        const effectiveDate = habit.due_date ?? getLocalDateStr(habit.created_at, timezone);
         const isRecurring = habit.is_recurring ?? true;
 
         if (!isRecurring) {
-          // One-time task: habit_item.dart uses created_at local date as the scheduled day.
-          if (createdLocalDate !== habitOccurrenceDate) {
+          // One-time task: match due_date (falling back to created_at local date if due_date is null).
+          if (effectiveDate !== habitOccurrenceDate) {
             continue;
           }
         } else {
-          // Recurring task: only valid on or after its creation local date.
-          if (habitOccurrenceDate < createdLocalDate) {
+          // Recurring habit: only valid on or after its start date (due_date or created_at local date).
+          if (habitOccurrenceDate < effectiveDate) {
             continue;
           }
         }
@@ -360,9 +361,12 @@ Deno.serve(async (req: Request) => {
 
         const offsetMinutes = habit.reminder_minutes_before ?? 10;
         const unitLabel = offsetMinutes === 1 ? "minute" : "minutes";
+        const bodyText = habit.scheduled_time
+          ? `Starts in ${offsetMinutes} ${unitLabel} · ${habit.scheduled_time}`
+          : `Starts in ${offsetMinutes} ${unitLabel}`;
         const payload = JSON.stringify({
-          title: `Habit Reminder: ${habit.title}`,
-          body: `Starts in ${offsetMinutes} ${unitLabel}`,
+          title: habit.title,
+          body: bodyText,
           icon: "/icons/Icon-192.png?v=3",
           badge: "/icons/Icon-192.png?v=3",
           tag: `fitstack_habit_${habit.id}`,

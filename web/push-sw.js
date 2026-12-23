@@ -14,7 +14,7 @@ self.addEventListener('push', function (event) {
     }
   }
 
-  const title = payload.title || 'FitStack Habit Reminder';
+  const title = payload.title || 'FitStack';
   const body = payload.body || 'Time for your scheduled habit!';
   const icon = payload.icon || '/icons/Icon-192.png?v=3';
   const badge = payload.badge || '/icons/Icon-192.png?v=3';

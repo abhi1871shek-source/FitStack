@@ -77,6 +77,7 @@ CREATE TABLE IF NOT EXISTS public.habits (
     scheduled_minute INT CHECK (scheduled_minute >= 0 AND scheduled_minute <= 59),
     reminder_minutes_before INT CHECK (reminder_minutes_before IS NULL OR (reminder_minutes_before >= 1 AND reminder_minutes_before <= 180)),
     is_recurring BOOLEAN NOT NULL DEFAULT TRUE,
+    due_date DATE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

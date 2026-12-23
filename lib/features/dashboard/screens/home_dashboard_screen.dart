@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -14,12 +13,14 @@ import '../../diet/providers/food_log_provider.dart';
 import '../../diet/screens/quick_add_food_sheet.dart';
 import '../../habits/models/habit_item.dart';
 import '../../habits/providers/habits_provider.dart';
+import '../../habits/widgets/habit_date_picker_row.dart';
 import '../../habits/widgets/habit_save_feedback.dart';
 import '../../habits/widgets/reminder_picker_field.dart';
 import '../../day_counter/widgets/day_counters_card.dart';
 import '../../day_counter/screens/day_counters_screen.dart';
 import '../../profile/screens/settings_screen.dart';
 import '../../progress/providers/step_count_provider.dart';
+import '../../progress/providers/telemetry_provider.dart';
 import '../../workout/models/exercise.dart';
 import '../../workout/providers/workout_provider.dart';
 import '../../workout/screens/workout_add_library_screen.dart';
@@ -58,6 +59,8 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
     String timeOfDay = 'Morning';
     String category = 'Routine';
     TimeOfDay? selectedTime = _defaultTimeForSection('Morning');
+    final nowLocal = DateTime.now();
+    DateTime selectedDueDate = DateTime(nowLocal.year, nowLocal.month, nowLocal.day);
     int? reminderMinutes = 10;
     bool isSaving = false;
     String? saveError;
@@ -186,6 +189,13 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
+                    HabitDatePickerRow(
+                      selectedDate: selectedDueDate,
+                      isRecurring: true,
+                      onDateSelected: (d) =>
+                          setDialogState(() => selectedDueDate = d),
+                    ),
+                    const SizedBox(height: 12),
                     ReminderPickerField(
                       initialMinutes: reminderMinutes,
                       onChanged: (val) => reminderMinutes = val,
@@ -242,6 +252,7 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
                             reminderMinutesBefore: reminderMinutes,
                             scheduledHour: selectedTime?.hour,
                             scheduledMinute: selectedTime?.minute,
+                            dueDate: selectedDueDate,
                           );
                       if (ctx.mounted) Navigator.of(ctx).pop();
                     } catch (e) {
@@ -281,13 +292,14 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider);
-    final habits = ref.watch(habitsListProvider);
+    final habitsState = ref.watch(habitsProvider);
+    final habits = habitsState.todayHabits;
     final workouts = ref.watch(workoutListProvider);
     final foodLogs = ref.watch(foodLogListProvider);
     final dietPrefs = ref.watch(dietPreferenceProvider);
     final stepCount = ref.watch(stepCountProvider);
 
-    // 1. Habits metrics
+    // 1. Habits metrics (strictly for today via habit_logs)
     final completedHabits = habits.where((h) => h.isCompleted).toList();
     final int habitsTotal = habits.length;
     final int habitsCompleted = completedHabits.length;
@@ -316,14 +328,26 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
     final double totalCarbs = foodLogs.fold(0.0, (sum, item) => sum + item.carbsGrams);
     final double totalFat = foodLogs.fold(0.0, (sum, item) => sum + item.fatGrams);
 
+    // Keep today's daily_telemetry habit rollup synced with per-date habit_logs
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !habitsState.isLoading) {
+        ref.read(telemetryNotifierProvider.notifier).syncTodayActivity(
+              habitsCompleted: habitsCompleted,
+              habitsTotal: habitsTotal,
+              exercisesCompleted: workoutsCompleted,
+              exercisesTotal: workoutsTotal,
+              caloriesConsumed: caloriesLogged,
+              calorieTarget: calorieTarget,
+            );
+      }
+    });
+
     // 4. Overall Progress
     final double overallProgress = (habitsRatio + workoutRatio + dietRatio) / 3.0;
     final int overallPercent = (overallProgress * 100).round();
 
-    // Streak
-    final int currentStreak = completedHabits.isNotEmpty
-        ? completedHabits.map((h) => h.streakDays).fold(0, math.max)
-        : 0;
+    // Streak derived purely from consecutive local dates in habit_logs
+    final int currentStreak = habitsState.currentStreak;
 
     // Date String
     final now = DateTime.now();
@@ -823,7 +847,9 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
               padding: const EdgeInsets.only(bottom: 8.0),
               child: InkWell(
                 onTap: () {
-                  ref.read(habitsProvider.notifier).toggleHabit(habit.id);
+                  ref
+                      .read(habitsProvider.notifier)
+                      .toggleHabit(habit.id, null, DateTime.now());
                 },
                 borderRadius: BorderRadius.circular(8),
                 child: Container(

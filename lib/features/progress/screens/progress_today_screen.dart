@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../diet/providers/diet_preference_provider.dart';
 import '../../diet/providers/food_log_provider.dart';
+import '../../habits/models/habit_item.dart';
 import '../../habits/providers/habits_provider.dart';
 import '../../workout/providers/workout_provider.dart';
 import '../providers/step_count_provider.dart';
@@ -119,7 +120,7 @@ class _ProgressTodayScreenState extends ConsumerState<ProgressTodayScreen> {
     final telemetryState = ref.watch(telemetryNotifierProvider);
     final dietPrefs = ref.watch(dietPreferenceProvider);
 
-    final habits = habitsState.habits;
+    final habits = habitsState.todayHabits;
     final workouts = workoutState.logs;
     final foodLogs = foodLogState.logs;
     final stepCount = ref.watch(stepCountProvider);
@@ -172,10 +173,11 @@ class _ProgressTodayScreenState extends ConsumerState<ProgressTodayScreen> {
     final double overallAdherence = (habitsRatio + workoutRatio + dietRatio) / 3.0;
     final int overallPercent = (overallAdherence * 100).round();
 
-    // 5. Streak calculation from real habit data
-    final int currentStreak = completedHabits.isNotEmpty
-        ? completedHabits.map((h) => h.streakDays).fold(0, math.max)
-        : 0;
+    // 5. Streak calculation from habit_logs consecutive dates
+    final int currentStreak = habitsState.currentStreak;
+    final todayDateStr = formatLocalDateIso(DateTime.now());
+    final bool isCompletedToday =
+        habitsState.completedDatesWithHabits.contains(todayDateStr);
 
     // Calories remaining
     final int caloriesRemaining =
@@ -334,7 +336,8 @@ class _ProgressTodayScreenState extends ConsumerState<ProgressTodayScreen> {
               _buildStreakSection(
                 context,
                 streakDays: currentStreak,
-                isCompletedToday: completedHabits.isNotEmpty,
+                isCompletedToday: isCompletedToday,
+                completedDates: habitsState.completedDatesWithHabits,
               ),
 
               const SizedBox(height: 16),
@@ -699,6 +702,7 @@ class _ProgressTodayScreenState extends ConsumerState<ProgressTodayScreen> {
     BuildContext context, {
     required int streakDays,
     required bool isCompletedToday,
+    required Set<String> completedDates,
   }) {
     final cardColor = AppColors.ofCardSurface(context);
     final borderColor = AppColors.ofBorderSubdued(context);
@@ -706,21 +710,21 @@ class _ProgressTodayScreenState extends ConsumerState<ProgressTodayScreen> {
     final textMuted = AppColors.ofTextMuted(context);
     final surfaceSubdued = AppColors.ofSurfaceSubdued(context);
 
-    // 7-day strip labels & states (Thursday Oct 8 to Wednesday Oct 14)
-    final days = [
-      {'day': 'Th', 'num': '8', 'completed': true, 'isToday': false},
-      {'day': 'Fr', 'num': '9', 'completed': true, 'isToday': false},
-      {'day': 'Sa', 'num': '10', 'completed': true, 'isToday': false},
-      {'day': 'Su', 'num': '11', 'completed': true, 'isToday': false},
-      {'day': 'Mo', 'num': '12', 'completed': true, 'isToday': false},
-      {'day': 'Tu', 'num': '13', 'completed': true, 'isToday': false},
-      {
-        'day': 'We',
-        'num': '14',
-        'completed': isCompletedToday,
-        'isToday': true,
-      },
-    ];
+    // Real 7-day strip ending today in local calendar time
+    const shortDays = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+    final now = DateTime.now();
+    final todayOnly = DateTime(now.year, now.month, now.day);
+    final days = List.generate(7, (index) {
+      final dt = todayOnly.subtract(Duration(days: 6 - index));
+      final dateStr = formatLocalDateIso(dt);
+      final isToday = index == 6;
+      return {
+        'day': shortDays[dt.weekday - 1],
+        'num': '${dt.day}',
+        'completed': completedDates.contains(dateStr),
+        'isToday': isToday,
+      };
+    });
 
     return Container(
       padding: const EdgeInsets.all(16),

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../habits/models/habit_item.dart';
 import '../models/telemetry_data.dart';
 
 class TelemetryState {
@@ -61,7 +62,7 @@ class TelemetryNotifier extends Notifier<TelemetryState> {
 
     state = state.copyWith(isLoading: true, errorMessage: null);
 
-    final todayStr = DateTime.now().toIso8601String().split('T').first;
+    final todayStr = formatLocalDateIso(DateTime.now());
 
     try {
       // 1. Fetch today's telemetry
@@ -90,11 +91,9 @@ class TelemetryNotifier extends Notifier<TelemetryState> {
       }
 
       // 2. Fetch past 30 days telemetry for history
-      final thirtyDaysAgoStr = DateTime.now()
-          .subtract(const Duration(days: 30))
-          .toIso8601String()
-          .split('T')
-          .first;
+      final thirtyDaysAgoStr = formatLocalDateIso(
+        DateTime.now().subtract(const Duration(days: 30)),
+      );
 
       final historyResponse = await _client
           .from('daily_telemetry')
@@ -127,7 +126,7 @@ class TelemetryNotifier extends Notifier<TelemetryState> {
     final userId = _currentUserId;
     final current = state.todayTelemetry ??
         TelemetryData(
-          logDate: DateTime.now().toIso8601String().split('T').first,
+          logDate: formatLocalDateIso(DateTime.now()),
           stepCount: steps,
           habitsCompleted: 0,
           habitsTotal: 0,
@@ -162,7 +161,7 @@ class TelemetryNotifier extends Notifier<TelemetryState> {
     int? calorieTarget,
   }) async {
     final userId = _currentUserId;
-    final todayStr = DateTime.now().toIso8601String().split('T').first;
+    final todayStr = formatLocalDateIso(DateTime.now());
 
     final current = state.todayTelemetry ??
         TelemetryData(
@@ -184,6 +183,17 @@ class TelemetryNotifier extends Notifier<TelemetryState> {
       caloriesConsumed: caloriesConsumed ?? current.caloriesConsumed,
       calorieTarget: calorieTarget ?? current.calorieTarget,
     );
+
+    if (state.todayTelemetry != null &&
+        current.logDate == todayStr &&
+        current.habitsCompleted == updated.habitsCompleted &&
+        current.habitsTotal == updated.habitsTotal &&
+        current.exercisesCompleted == updated.exercisesCompleted &&
+        current.exercisesTotal == updated.exercisesTotal &&
+        current.caloriesConsumed == updated.caloriesConsumed &&
+        current.calorieTarget == updated.calorieTarget) {
+      return;
+    }
 
     state = state.copyWith(todayTelemetry: updated);
 

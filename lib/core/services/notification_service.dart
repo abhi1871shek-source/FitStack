@@ -129,12 +129,14 @@ class NotificationService {
     int totalReminderMinutes = totalHabitMinutes - offset;
 
     // Handle midnight wrap-around (e.g. 12:02 AM - 5 min -> 11:57 PM previous day)
-    if (totalReminderMinutes < 0) {
+    final bool wrappedToPrevDay = totalReminderMinutes < 0;
+    if (wrappedToPrevDay) {
       totalReminderMinutes += 24 * 60;
     }
 
     final int reminderHour = (totalReminderMinutes ~/ 60) % 24;
     final int reminderMinute = totalReminderMinutes % 60;
+    final DateTime? startDay = habit.effectiveDate;
 
     if (kIsWeb) {
       if (PushConfig.serverPushEnabled &&
@@ -146,16 +148,52 @@ class NotificationService {
       }
 
       final now = DateTime.now();
-      var scheduledDate = DateTime(
-        now.year,
-        now.month,
-        now.day,
-        reminderHour,
-        reminderMinute,
-      );
+      DateTime scheduledDate;
+      if (startDay != null) {
+        final adjustedStartDay = wrappedToPrevDay
+            ? startDay.subtract(const Duration(days: 1))
+            : startDay;
+        final earliestReminder = DateTime(
+          adjustedStartDay.year,
+          adjustedStartDay.month,
+          adjustedStartDay.day,
+          reminderHour,
+          reminderMinute,
+        );
+        if (!habit.isRecurring) {
+          if (earliestReminder.isBefore(now)) return;
+          scheduledDate = earliestReminder;
+        } else {
+          var nextDaily = DateTime(
+            now.year,
+            now.month,
+            now.day,
+            reminderHour,
+            reminderMinute,
+          );
+          if (nextDaily.isBefore(now)) {
+            nextDaily = nextDaily.add(const Duration(days: 1));
+          }
+          scheduledDate = earliestReminder.isAfter(nextDaily)
+              ? earliestReminder
+              : nextDaily;
+        }
+      } else {
+        scheduledDate = DateTime(
+          now.year,
+          now.month,
+          now.day,
+          reminderHour,
+          reminderMinute,
+        );
+        if (scheduledDate.isBefore(now)) {
+          scheduledDate = scheduledDate.add(const Duration(days: 1));
+        }
+      }
 
-      if (scheduledDate.isBefore(now)) {
-        scheduledDate = scheduledDate.add(const Duration(days: 1));
+      // Browser setTimeout clamps delays > 2^31-1 ms (~24.8 days).
+      if (scheduledDate.difference(now).inMilliseconds > 2147483647) {
+        return;
       }
 
       web_helper.scheduleWebReminder(habit, scheduledDate.millisecondsSinceEpoch);
@@ -184,6 +222,26 @@ class NotificationService {
         scheduledDate = scheduledDate.add(const Duration(days: 1));
       }
 
+      if (startDay != null) {
+        final adjustedStartDay = wrappedToPrevDay
+            ? startDay.subtract(const Duration(days: 1))
+            : startDay;
+        final earliestReminder = tz.TZDateTime(
+          tz.local,
+          adjustedStartDay.year,
+          adjustedStartDay.month,
+          adjustedStartDay.day,
+          reminderHour,
+          reminderMinute,
+        );
+        if (!habit.isRecurring && earliestReminder.isBefore(now)) {
+          return;
+        }
+        if (earliestReminder.isAfter(scheduledDate)) {
+          scheduledDate = earliestReminder;
+        }
+      }
+
       const AndroidNotificationDetails androidDetails =
           AndroidNotificationDetails(
         'fitstack_habit_reminders',
@@ -208,14 +266,18 @@ class NotificationService {
       );
 
       final String unitLabel = offset == 1 ? 'minute' : 'minutes';
+      final String timeSuffix = (habit.time != null && habit.time!.isNotEmpty)
+          ? ' · ${habit.time}'
+          : '';
       await _notificationsPlugin.zonedSchedule(
         _notificationId(habit.id),
-        'Habit Reminder: ${habit.title}',
-        'Starts in $offset $unitLabel',
+        habit.title,
+        'Starts in $offset $unitLabel$timeSuffix',
         scheduledDate,
         notificationDetails,
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        matchDateTimeComponents: DateTimeComponents.time,
+        matchDateTimeComponents:
+            habit.isRecurring ? DateTimeComponents.time : null,
         payload: habit.id,
       );
 

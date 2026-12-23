@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../habits/models/habit_item.dart';
 import '../models/telemetry_data.dart';
 import '../providers/telemetry_provider.dart';
 
@@ -214,7 +215,7 @@ class _WeeklyMonthlyAnalyticsScreenState
     final List<TelemetryData> result = [];
     for (int i = 0; i < count; i++) {
       final date = start.add(Duration(days: _isWeekly ? i : (i * (30 / count)).round()));
-      final dateStr = date.toIso8601String().split('T').first;
+      final dateStr = formatLocalDateIso(date);
 
       if (historyMap.containsKey(dateStr)) {
         result.add(historyMap[dateStr]!);
